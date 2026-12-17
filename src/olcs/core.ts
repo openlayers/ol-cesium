@@ -241,12 +241,19 @@ export function setHeadingUsingBottomCenter(
  * Get the 3D position of the given pixel of the canvas.
  * @param scene
  * @param pixel
+ * @return The picked position, or undefined if nothing could be picked or if
+ * the canvas has no size (e.g. when the scene is hidden).
  */
 export function pickOnTerrainOrEllipsoid(
   scene: Scene,
   pixel: Cartesian2,
-): Cartesian3 {
+): Cartesian3 | undefined {
   const ray = scene.camera.getPickRay(pixel);
+  if (!ray) {
+    // getPickRay() returns undefined when the canvas has no size, and
+    // Globe.pick() throws 'ray is required' in that case.
+    return undefined;
+  }
   const target = scene.globe.pick(ray, scene);
   return target || scene.camera.pickEllipsoid(pixel);
 }
