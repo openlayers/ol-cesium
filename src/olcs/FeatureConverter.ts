@@ -962,7 +962,12 @@ export default class FeatureConverter {
     if (image instanceof Image && !isImageLoaded(image)) {
       // Cesium requires the image to be loaded
       let cancelled = false;
-      const source = layer.getSource();
+      // Listen on the wrapped source: a cluster source clears itself on every
+      // refresh, which would cancel all pending billboards.
+      let source = layer.getSource();
+      if (source instanceof OLClusterSource) {
+        source = source.getSource();
+      }
       const canceller = function () {
         cancelled = true;
       };
