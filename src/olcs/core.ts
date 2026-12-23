@@ -25,6 +25,7 @@ import olLayerTile from 'ol/layer/Tile.js';
 import VectorTileLayer from 'ol/layer/VectorTile.js';
 import {
   get as getProjection,
+  getUserProjection,
   type ProjectionLike,
   transformExtent,
 } from 'ol/proj.js';
@@ -416,29 +417,7 @@ export function sourceToImageryProvider(
   let provider = null;
   // Convert ImageWMS to TileWMS
   if (source instanceof olSourceImageWMS && source.getUrl()) {
-    const sourceProps = {
-      'olcs_proxy': source.get('olcs_proxy'),
-      'olcs_extent': source.get('olcs_extent'),
-      'olcs_projection': source.get('olcs_projection'),
-      'olcs.imagesource': source,
-    };
-    const imageLoadFunction = source.getImageLoadFunction();
-    const tileLoadFunction =
-      source.get('olcs_tileLoadFunction') ||
-      function tileLoadFunction(tile: ImageTile, src: string) {
-        // An imageLoadFunction takes an ImageWrapperm which has a getImage method.
-        // A tile also has a getImage method.
-        // We incorrectly passe a tile as an ImageWrapper and hopes for the best.
-        imageLoadFunction(tile as any, src);
-      };
-    source = new olSourceTileWMS({
-      url: source.getUrl(),
-      attributions: source.getAttributions(),
-      projection: source.getProjection(),
-      tileLoadFunction,
-      params: source.getParams(),
-    });
-    source.setProperties(sourceProps);
+    source = imageWmsToTileWms(source);
   }
 
   if (source instanceof olSourceTileImage) {
@@ -450,7 +429,12 @@ export function sourceToImageryProvider(
     }
 
     if (isCesiumProjection(projection)) {
-      provider = new olcsCoreOLImageryProvider(olMap, source, viewProj);
+      provider = new olcsCoreOLImageryProvider(
+        olMap,
+        source,
+        viewProj,
+        olLayer,
+      );
     }
     // Projection not supported by Cesium
     else {
@@ -526,6 +510,52 @@ export function sourceToImageryProvider(
 }
 
 /**
+ * Convert an ImageWMS source to a TileWMS source.
+ * The TileWMS source is cached on the ImageWMS source and its parameters
+ * follow the ones of the ImageWMS source (setParams, updateParams).
+ * @param {ImageWMS} imageSource The ImageWMS source.
+ * @return {TileWMS} The TileWMS source.
+ */
+function imageWmsToTileWms(imageSource: olSourceImageWMS): olSourceTileWMS {
+  const cached: olSourceTileWMS = imageSource.get('olcs.tilesource');
+  if (cached) {
+    return cached;
+  }
+  const sourceProps = {
+    olcs_proxy: imageSource.get('olcs_proxy'),
+    olcs_extent: imageSource.get('olcs_extent'),
+    olcs_projection: imageSource.get('olcs_projection'),
+    'olcs.imagesource': imageSource,
+  };
+  const imageLoadFunction = imageSource.getImageLoadFunction();
+  const tileLoadFunction =
+    imageSource.get('olcs_tileLoadFunction') ||
+    function tileLoadFunction(tile: ImageTile, src: string) {
+      // An imageLoadFunction takes an ImageWrapperm which has a getImage method.
+      // A tile also has a getImage method.
+      // We incorrectly passe a tile as an ImageWrapper and hopes for the best.
+      imageLoadFunction(tile as any, src);
+    };
+  const tileSource = new olSourceTileWMS({
+    url: imageSource.getUrl(),
+    attributions: imageSource.getAttributions(),
+    projection: imageSource.getProjection(),
+    tileLoadFunction,
+    params: imageSource.getParams(),
+  });
+  tileSource.setProperties(sourceProps);
+  imageSource.set('olcs.tilesource', tileSource, true);
+  // setParams and updateParams on the ImageWMS source trigger a change event
+  imageSource.on('change', () => {
+    const params = imageSource.getParams();
+    if (JSON.stringify(params) !== JSON.stringify(tileSource.getParams())) {
+      tileSource.setParams({...params});
+    }
+  });
+  return tileSource;
+}
+
+/**
  * Creates Cesium.ImageryLayer best corresponding to the given ol.layer.Layer.
  * Only supports raster layers and export function images
  * @param olMap
@@ -562,7 +592,11 @@ export function tileLayerToImageryLayer(
   const forcedExtent = olLayer.get('olcs_extent');
   const ext = forcedExtent || olLayer.getExtent();
   if (ext) {
-    layerOptions.rectangle = extentToRectangle(ext, viewProj);
+    // Layer extents are in the user projection, when one is set.
+    layerOptions.rectangle = extentToRectangle(
+      ext,
+      getUserProjection() ?? viewProj,
+    );
   }
 
   const cesiumLayer = new Cesium.ImageryLayer(provider, layerOptions);

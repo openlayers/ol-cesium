@@ -7,7 +7,7 @@ import type {
 import type {Map, View} from 'ol';
 import type {EventsKey} from 'ol/events.js';
 import {unByKey as olObservableUnByKey} from 'ol/Observable.js';
-import {getTransform} from 'ol/proj.js';
+import {getTransform, getUserProjection} from 'ol/proj.js';
 import {
   calcDistanceForResolution,
   calcResolutionForDistance,
@@ -42,6 +42,7 @@ export default class Camera {
   private view_: View;
 
   private viewListenKey_: EventsKey = null;
+  private mapViewListenKey_: EventsKey = null;
 
   private toLonLat_ = identityProjection;
   private fromLonLat_ = identityProjection;
@@ -68,13 +69,15 @@ export default class Camera {
     this.scene_ = scene;
     this.cam_ = scene.camera;
     this.map_ = map;
-    this.map_.on('change:view', (e) => {
+    this.mapViewListenKey_ = this.map_.on('change:view', (e) => {
       this.setView_(this.map_.getView());
     });
     this.setView_(this.map_.getView());
   }
 
   destroy() {
+    olObservableUnByKey(this.mapViewListenKey_);
+    this.mapViewListenKey_ = null;
     olObservableUnByKey(this.viewListenKey_);
     this.viewListenKey_ = null;
   }
@@ -88,8 +91,10 @@ export default class Camera {
 
     this.view_ = view;
     if (view) {
-      const toLonLat = getTransform(view.getProjection(), 'EPSG:4326');
-      const fromLonLat = getTransform('EPSG:4326', view.getProjection());
+      // The view center is exposed in the user projection, when one is set.
+      const projection = getUserProjection() ?? view.getProjection();
+      const toLonLat = getTransform(projection, 'EPSG:4326');
+      const fromLonLat = getTransform('EPSG:4326', projection);
       console.assert(!!(toLonLat && fromLonLat));
 
       this.toLonLat_ = toLonLat;
