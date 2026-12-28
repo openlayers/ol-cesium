@@ -109,7 +109,7 @@ export default class VectorSynchronizer extends olcsAbstractSynchronizer<VectorL
     if (layerSkip) {
       return null;
     }
-    
+
     if (source instanceof olSourceCluster) {
       source = source.getSource();
     }
