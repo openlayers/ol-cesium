@@ -26,7 +26,7 @@ Check vectors example for usage in context.
 
 ## olcs_skip
 Value: boolean
-Allows you to exclude specific layers from being rendered in the Cesium 3D view. This can be useful when you want to control which layers are displayed in the 2D map view and which are displayed in the 3D Cesium view.
+Keeps a layer, its source, or a single vector feature on the 2D map without synchronizing it into the Cesium view. Set it on the layer or source to skip the whole layer. Set it on a vector feature to skip that feature.
 
 ## olcs_minimumLevel
 Value: number

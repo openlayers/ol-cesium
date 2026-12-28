@@ -104,6 +104,12 @@ export default class VectorSynchronizer extends olcsAbstractSynchronizer<VectorL
     console.assert(olLayer instanceof olLayerLayer);
 
     let source = olLayer.getSource();
+
+    const layerSkip = olLayer.get('olcs_skip');
+    if (layerSkip) {
+      return null;
+    }
+    
     if (source instanceof olSourceCluster) {
       source = source.getSource();
     }
@@ -112,13 +118,13 @@ export default class VectorSynchronizer extends olcsAbstractSynchronizer<VectorL
       return null;
     }
 
-    console.assert(source instanceof olSourceVector);
-
-    const skip = source.get('olcs_skip');
-    if (skip) {
+    const sourceSkip = source.get('olcs_skip');
+    if (sourceSkip) {
       return null;
     }
-    console.assert(this.view);
+
+    console.assert(source instanceof olSourceVector);
+    console.assert(!!this.view);
 
     const view = this.view;
     const featurePrimitiveMap: Record<number, PrimitiveCollection> = {};
@@ -153,10 +159,6 @@ export default class VectorSynchronizer extends olcsAbstractSynchronizer<VectorL
     };
 
     const onRemoveFeature = (feature: Feature) => {
-      const skip = feature.get('olcs_skip');
-      if (skip) {
-        return;
-      }
       const id = getUid(feature);
       const context: OlFeatureToCesiumContext = counterpart.context;
       const bbs = context.featureToCesiumMap[id];
@@ -193,10 +195,6 @@ export default class VectorSynchronizer extends olcsAbstractSynchronizer<VectorL
       source.on('changefeature', (e: VectorSourceEvent) => {
         const feature = e.feature;
         console.assert(!!feature);
-        const skip = feature.get('olcs_skip');
-        if (skip) {
-          return;
-        }
         onRemoveFeature(feature);
         onAddFeature(feature);
       }),
