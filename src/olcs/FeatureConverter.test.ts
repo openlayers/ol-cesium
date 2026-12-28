@@ -5,6 +5,7 @@ import type {BillboardCollection, Scene} from 'cesium';
 import Feature from 'ol/Feature.js';
 import Point from 'ol/geom/Point.js';
 import VectorLayer from 'ol/layer/Vector.js';
+import Cluster from 'ol/source/Cluster.js';
 import VectorSource from 'ol/source/Vector.js';
 import type ImageStyle from 'ol/style/Image.js';
 import type Style from 'ol/style/Style.js';
@@ -130,6 +131,41 @@ test('stops listening when only another converter still waits for an image of th
   image.dispatchEvent(new Event('load'));
 
   assert.strictEqual(source.getListeners('removefeature')?.length, 1);
+});
+
+test('creates the billboard of a cluster layer after the cluster refreshed', () => {
+  const cluster = new Cluster({source: new VectorSource()});
+  const converter = new FeatureConverter({} as Scene);
+  const image = new PendingImage();
+  const imageStyle = {
+    getImage: () => image,
+    getOpacity: () => 1,
+    getScale: () => 1,
+  } as unknown as ImageStyle;
+  const added: unknown[] = [];
+  const billboards = {
+    isDestroyed: () => false,
+    add: (options: {image: unknown}) => {
+      added.push(options.image);
+      return {};
+    },
+  } as unknown as BillboardCollection;
+  const feature = new Feature(new Point([4.35, 50.85]));
+
+  converter.createBillboardFromImage(
+    new VectorLayer({source: cluster}),
+    feature,
+    feature.getGeometry()!,
+    'EPSG:4326',
+    {} as Style,
+    imageStyle,
+    billboards,
+    () => undefined,
+  );
+  cluster.refresh();
+  image.dispatchEvent(new Event('load'));
+
+  assert.deepStrictEqual(added, [image]);
 });
 
 test('creates a billboard from an ImageBitmap', () => {
