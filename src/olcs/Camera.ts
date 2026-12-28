@@ -1,10 +1,19 @@
-import {unByKey as olObservableUnByKey} from 'ol/Observable.js';
-import {toRadians, toDegrees} from './math.js';
-import {getTransform} from 'ol/proj.js';
-import {pickCenterPoint, calcDistanceForResolution, calcResolutionForDistance} from './core.js';
+import type {
+  Camera as CesiumCamera,
+  HeadingPitchRollValues,
+  Matrix4,
+  Scene,
+} from 'cesium';
 import type {Map, View} from 'ol';
-import type {Scene, Camera as CesiumCamera, Matrix4, HeadingPitchRollValues} from 'cesium';
 import type {EventsKey} from 'ol/events.js';
+import {unByKey as olObservableUnByKey} from 'ol/Observable.js';
+import {getTransform, getUserProjection} from 'ol/proj.js';
+import {
+  calcDistanceForResolution,
+  calcResolutionForDistance,
+  pickCenterPoint,
+} from './core.js';
+import {toDegrees, toRadians} from './math.js';
 
 /**
  * @param input Input coordinate array.
@@ -12,7 +21,11 @@ import type {EventsKey} from 'ol/events.js';
  * @param opt_dimension Dimension.
  * @return Input coordinate array (same array as input).
  */
-export function identityProjection(input: number[], opt_output?: number[], opt_dimension?: number): number[] {
+export function identityProjection(
+  input: number[],
+  opt_output?: number[],
+  opt_dimension?: number,
+): number[] {
   const dim = opt_dimension || input.length;
   if (opt_output) {
     for (let i = 0; i < dim; ++i) {
@@ -29,6 +42,7 @@ export default class Camera {
   private view_: View;
 
   private viewListenKey_: EventsKey = null;
+  private mapViewListenKey_: EventsKey = null;
 
   private toLonLat_ = identityProjection;
   private fromLonLat_ = identityProjection;
@@ -48,40 +62,47 @@ export default class Camera {
   /**
    * This object takes care of additional 3d-specific properties of the view and
    * ensures proper synchronization with the underlying raw Cesium.Camera object.
+   * @param scene
+   * @param map
    */
   constructor(scene: Scene, map: Map) {
     this.scene_ = scene;
     this.cam_ = scene.camera;
     this.map_ = map;
-    this.map_.on('change:view', (e) => {
+    this.mapViewListenKey_ = this.map_.on('change:view', (e) => {
       this.setView_(this.map_.getView());
     });
     this.setView_(this.map_.getView());
   }
 
   destroy() {
+    olObservableUnByKey(this.mapViewListenKey_);
+    this.mapViewListenKey_ = null;
     olObservableUnByKey(this.viewListenKey_);
     this.viewListenKey_ = null;
   }
 
   /**
    * @param {?ol.View} view New view to use.
-   * @private
    */
-  setView_(view: View | undefined) {
+  private setView_(view: View | undefined) {
     olObservableUnByKey(this.viewListenKey_);
     this.viewListenKey_ = null;
 
     this.view_ = view;
     if (view) {
-      const toLonLat = getTransform(view.getProjection(), 'EPSG:4326');
-      const fromLonLat = getTransform('EPSG:4326', view.getProjection());
-      console.assert(toLonLat && fromLonLat);
+      // The view center is exposed in the user projection, when one is set.
+      const projection = getUserProjection() ?? view.getProjection();
+      const toLonLat = getTransform(projection, 'EPSG:4326');
+      const fromLonLat = getTransform('EPSG:4326', projection);
+      console.assert(!!(toLonLat && fromLonLat));
 
       this.toLonLat_ = toLonLat;
       this.fromLonLat_ = fromLonLat;
 
-      this.viewListenKey_ = view.on('propertychange', e => this.handleViewChangedEvent_());
+      this.viewListenKey_ = view.on('propertychange', (e) =>
+        this.handleViewChangedEvent_(),
+      );
 
       this.readFromView();
     } else {
@@ -112,7 +133,7 @@ export default class Camera {
    * @deprecated
    * @return Heading in radians.
    */
-  getHeading(): number|undefined {
+  getHeading(): number | undefined {
     if (!this.view_) {
       return undefined;
     }
@@ -185,15 +206,16 @@ export default class Camera {
       return;
     }
     const ll = this.toLonLat_(position);
-    console.assert(ll);
+    console.assert(!!ll);
 
     const carto = new Cesium.Cartographic(
-        toRadians(ll[0]),
-        toRadians(ll[1]),
-        this.getAltitude());
+      toRadians(ll[0]),
+      toRadians(ll[1]),
+      this.getAltitude(),
+    );
 
     this.cam_.setView({
-      destination: Cesium.Ellipsoid.WGS84.cartographicToCartesian(carto)
+      destination: Cesium.Ellipsoid.WGS84.cartographicToCartesian(carto),
     });
     this.updateView();
   }
@@ -207,13 +229,15 @@ export default class Camera {
     if (!this.fromLonLat_) {
       return undefined;
     }
-    const carto = Cesium.Ellipsoid.WGS84.cartesianToCartographic(this.cam_.position);
+    const carto = Cesium.Ellipsoid.WGS84.cartesianToCartographic(
+      this.cam_.position,
+    );
 
     const pos = this.fromLonLat_([
       toDegrees(carto.longitude),
-      toDegrees(carto.latitude)
+      toDegrees(carto.latitude),
     ]);
-    console.assert(pos);
+    console.assert(!!pos);
     return pos;
   }
 
@@ -222,7 +246,8 @@ export default class Camera {
    */
   setAltitude(altitude: number) {
     const carto = Cesium.Ellipsoid.WGS84.cartesianToCartographic(
-        this.cam_.position);
+      this.cam_.position,
+    );
     carto.height = altitude;
     this.cam_.position = Cesium.Ellipsoid.WGS84.cartographicToCartesian(carto);
 
@@ -234,7 +259,8 @@ export default class Camera {
    */
   getAltitude(): number {
     const carto = Cesium.Ellipsoid.WGS84.cartesianToCartographic(
-        this.cam_.position);
+      this.cam_.position,
+    );
 
     return carto.height;
   }
@@ -252,10 +278,9 @@ export default class Camera {
       return;
     }
     const ll = this.toLonLat_(center);
-    console.assert(ll);
+    console.assert(!!ll);
 
-    const carto = new Cesium.Cartographic(toRadians(ll[0]),
-        toRadians(ll[1]));
+    const carto = new Cesium.Cartographic(toRadians(ll[0]), toRadians(ll[1]));
     if (this.scene_.globe) {
       const height = this.scene_.globe.getHeight(carto);
       carto.height = height || 0;
@@ -266,11 +291,11 @@ export default class Camera {
     const orientation: HeadingPitchRollValues = {
       pitch: this.tilt_ - Cesium.Math.PI_OVER_TWO,
       heading: -this.view_.getRotation(),
-      roll: undefined
+      roll: undefined,
     };
     this.cam_.setView({
       destination,
-      orientation
+      orientation,
     });
 
     this.cam_.moveBackward(this.distance_);
@@ -290,11 +315,13 @@ export default class Camera {
       return;
     }
     const ll = this.toLonLat_(center);
-    console.assert(ll);
+    console.assert(!!ll);
 
     const resolution = this.view_.getResolution();
     this.distance_ = this.calcDistanceForResolution(
-        resolution || 0, toRadians(ll[1]));
+      resolution || 0,
+      toRadians(ll[1]),
+    );
 
     this.updateCamera_();
   }
@@ -324,16 +351,22 @@ export default class Camera {
       bestTarget = Cesium.Ellipsoid.WGS84.cartographicToCartesian(carto);
     }
     this.distance_ = Cesium.Cartesian3.distance(bestTarget, this.cam_.position);
-    const bestTargetCartographic = ellipsoid.cartesianToCartographic(bestTarget);
-    this.view_.setCenter(this.fromLonLat_([
-      toDegrees(bestTargetCartographic.longitude),
-      toDegrees(bestTargetCartographic.latitude)]));
+    const bestTargetCartographic =
+      ellipsoid.cartesianToCartographic(bestTarget);
+    this.view_.setCenter(
+      this.fromLonLat_([
+        toDegrees(bestTargetCartographic.longitude),
+        toDegrees(bestTargetCartographic.latitude),
+      ]),
+    );
 
     // resolution
     this.view_.setResolution(
-        this.calcResolutionForDistance(this.distance_,
-            bestTargetCartographic ? bestTargetCartographic.latitude : 0));
-
+      this.calcResolutionForDistance(
+        this.distance_,
+        bestTargetCartographic ? bestTargetCartographic.latitude : 0,
+      ),
+    );
 
     /*
      * Since we are positioning the target, the values of heading and tilt
@@ -351,20 +384,24 @@ export default class Camera {
       Cesium.Cartesian3.subtract(pos, target, targetToCamera);
       Cesium.Cartesian3.normalize(targetToCamera, targetToCamera);
 
-
       // HEADING
       const up = this.cam_.up;
       const right = this.cam_.right;
       const normal = new Cesium.Cartesian3(-target.y, target.x, 0); // what is it?
       const heading = Cesium.Cartesian3.angleBetween(right, normal);
-      const cross = Cesium.Cartesian3.cross(target, up, new Cesium.Cartesian3());
+      const cross = Cesium.Cartesian3.cross(
+        target,
+        up,
+        new Cesium.Cartesian3(),
+      );
       const orientation = cross.z;
 
-      this.view_.setRotation((orientation < 0 ? heading : -heading));
+      this.view_.setRotation(orientation < 0 ? heading : -heading);
 
       // TILT
       const tiltAngle = Math.acos(
-          Cesium.Cartesian3.dot(targetNormal, targetToCamera));
+        Cesium.Cartesian3.dot(targetNormal, targetToCamera),
+      );
       this.tilt_ = isNaN(tiltAngle) ? 0 : tiltAngle;
     } else {
       // fallback when there is no target
@@ -373,7 +410,7 @@ export default class Camera {
     }
 
     // delay resetting the guard flag to account for asynchronous event generation in ol maps
-    setTimeout(() => this.viewUpdateInProgress_ = false, 1000);
+    setTimeout(() => (this.viewUpdateInProgress_ = false), 1000);
   }
 
   /**
@@ -399,16 +436,26 @@ export default class Camera {
    * @return The calculated distance.
    */
   calcDistanceForResolution(resolution: number, latitude: number): number {
-    return calcDistanceForResolution(resolution, latitude, this.scene_, this.view_.getProjection());
+    return calcDistanceForResolution(
+      resolution,
+      latitude,
+      this.scene_,
+      this.view_.getProjection(),
+    );
   }
 
   /**
    * calculate the resolution based on a distance(camera to position) and latitude value
    * @param distance
    * @param latitude
-   * @return} The calculated resolution.
+   * @return {number} The calculated resolution.
    */
   calcResolutionForDistance(distance: number, latitude: number): number {
-    return calcResolutionForDistance(distance, latitude, this.scene_, this.view_.getProjection());
+    return calcResolutionForDistance(
+      distance,
+      latitude,
+      this.scene_,
+      this.view_.getProjection(),
+    );
   }
 }

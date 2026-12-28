@@ -3,9 +3,9 @@
 OLCS is an opensource JS library for making [OpenLayers](https://openlayers.org/) and [CesiumJS](https://cesium.com/platform/cesiumjs/) works together, in the same application.
 It addresses several use-cases:
 
-- [Adding 3D to an existing OpenLayers map](#Adding 3D to an existing OpenLayers map)
-- [Extending CesiumJS with new capabilities](#Extending CesiumJS with new capabilities)
-- [Cherry-picking the pieces you need](#Cherry-picking the pieces you need)
+- [Adding 3D to an existing OpenLayers map](#adding-3d-to-an-existing-openlayers-map)
+- [Extending CesiumJS with new capabilities](#extending-cesiumjs-with-new-capabilities)
+- [Cherry-picking the pieces you need](#cherry-picking-the-pieces-you-need)
 
 See [live examples](https://openlayers.org/ol-cesium/examples/).
 
@@ -116,7 +116,7 @@ If you think some low level features should be spotlited here, open an issue and
 
 Use properties to control specific aspects of OL-Cesium integration, see the [PROPERTIES.MD](https://github.com/openlayers/ol-cesium/blob/master/PROPERTIES.md).
 
-Also, check the [api doc](https://openlayers.org/ol-cesium/apidoc/).
+Also, check the [api doc](https://openlayers.org/ol-cesium/doc/).
 
 ## Limitations due to OpenLayers
 
