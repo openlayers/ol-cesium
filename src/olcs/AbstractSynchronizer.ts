@@ -165,9 +165,10 @@ export default abstract class AbstractSynchronizer<
         this.removeSingleCesiumObject(counterpart, false);
         this.destroyCesiumObject(counterpart);
       });
-      this.olLayerListenKeys[uid].forEach(olObservableUnByKey);
-      delete this.olLayerListenKeys[uid];
     }
+    // a layer without counterpart has a change listener, see addLayers_
+    this.olLayerListenKeys[uid]?.forEach(olObservableUnByKey);
+    delete this.olLayerListenKeys[uid];
     delete this.layerMap[uid];
     return !!counterparts;
   }
