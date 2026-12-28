@@ -104,11 +104,22 @@ export default class VectorSynchronizer extends olcsAbstractSynchronizer<VectorL
     console.assert(olLayer instanceof olLayerLayer);
 
     let source = olLayer.getSource();
+
+    const layerSkip = olLayer.get('olcs_skip');
+    if (layerSkip) {
+      return null;
+    }
+
     if (source instanceof olSourceCluster) {
       source = source.getSource();
     }
 
     if (!source) {
+      return null;
+    }
+
+    const sourceSkip = source.get('olcs_skip');
+    if (sourceSkip) {
       return null;
     }
 

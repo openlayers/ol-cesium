@@ -1573,6 +1573,10 @@ export default class FeatureConverter {
       if (!feature) {
         continue;
       }
+      const skip = feature.get('olcs_skip');
+      if (skip) {
+        continue;
+      }
       const layerStyle: StyleFunction | undefined = olLayer.getStyleFunction();
       const styles = this.computePlainStyle(
         olLayer,
@@ -1630,6 +1634,10 @@ export default class FeatureConverter {
     feature: Feature,
     context: OlFeatureToCesiumContext,
   ): PrimitiveCollection {
+    const skip = feature.get('olcs_skip');
+    if (skip) {
+      return null;
+    }
     // Feature geometries are in the user projection, when one is set.
     const proj = getUserProjection() ?? view.getProjection();
     const resolution = view.getResolution();
