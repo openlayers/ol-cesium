@@ -550,7 +550,7 @@ export default class FeatureConverter {
       Cesium.HeightReference.CLAMP_TO_GROUND
     ) {
       const width = this.extractLineWidthFromOlStyle(olStyle);
-      if (width) {
+      if (width && olStyle.getStroke()) {
         const circlePolygon = olCreateCircularPolygon(
           olGeometry.getCenter(),
           radius,
@@ -614,6 +614,17 @@ export default class FeatureConverter {
   ): PrimitiveCollection {
     olGeometry = olGeometryCloneTo4326(olGeometry, projection);
     console.assert(olGeometry.getType() == 'LineString');
+
+    if (!olStyle.getStroke()) {
+      // Like in 2D, there is no line without a stroke, only the text if any.
+      return this.addTextStyle(
+        layer,
+        feature,
+        olGeometry,
+        olStyle,
+        new Cesium.PrimitiveCollection(),
+      );
+    }
 
     const positions = ol4326CoordinateArrayToCsCartesians(
       olGeometry.getCoordinates(),
@@ -765,7 +776,7 @@ export default class FeatureConverter {
       // support for Polygon outlines on terrain.
       if (heightReference === Cesium.HeightReference.CLAMP_TO_GROUND) {
         const width = this.extractLineWidthFromOlStyle(olStyle);
-        if (width > 0) {
+        if (width > 0 && olStyle.getStroke()) {
           const positions: Cartesian3[][] = [hierarchy.positions];
           if (hierarchy.holes) {
             for (let i = 0; i < hierarchy.holes.length; ++i) {
