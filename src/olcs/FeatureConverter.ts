@@ -21,6 +21,8 @@ import {
   type Scene,
 } from 'cesium';
 import type {Feature, View} from 'ol';
+import {decodeFallback} from 'ol/Image.js';
+import ImageState from 'ol/ImageState.js';
 import type {Color as OLColor} from 'ol/color.js';
 import type {
   ColorLike as OLColorLike,
@@ -882,10 +884,12 @@ export default class FeatureConverter {
     billboards: BillboardCollection,
     opt_newBillboardCallback: (bb: Billboard) => void,
   ) {
-    if (imageStyle instanceof OLStyleIcon) {
-      // make sure the image is scheduled for load
-      imageStyle.load();
+    const icon = imageStyle instanceof OLStyleIcon ? imageStyle : null;
+    const iconState = icon?.getImageState();
+    if (iconState === ImageState.ERROR) {
+      return;
     }
+    icon?.load();
 
     const image = imageStyle.getImage(1); // get normal density
     const isImageLoaded = function (image: HTMLImageElement) {
@@ -934,8 +938,8 @@ export default class FeatureConverter {
       // merge in cesium options from openlayers feature
       Object.assign(bbOptions, feature.get('cesiumOptions'));
 
-      if (imageStyle instanceof OLStyleIcon) {
-        const anchor = imageStyle.getAnchor();
+      if (icon) {
+        const anchor = icon.getAnchor();
         if (anchor) {
           const xScale = Array.isArray(scale) ? scale[0] : scale;
           const yScale = Array.isArray(scale) ? scale[1] : scale;
@@ -959,7 +963,11 @@ export default class FeatureConverter {
       }
     }.bind(this);
 
-    if (image instanceof Image && !isImageLoaded(image)) {
+    if (
+      image instanceof Image &&
+      (!isImageLoaded(image) ||
+        (icon?.getImageState() === ImageState.LOADING && 'decode' in image))
+    ) {
       // Cesium requires the image to be loaded
       let cancelled = false;
       const source = layer.getSource();
@@ -986,15 +994,28 @@ export default class FeatureConverter {
       this.pendingImageCancellers_.add(canceller);
 
       const listener = () => {
-        image.removeEventListener('load', listener);
         this.forgetImageCanceller_(source, fuid, canceller);
-        if (!billboards.isDestroyed() && !cancelled) {
+        if (
+          !billboards.isDestroyed() &&
+          !cancelled &&
+          icon?.getImageState() !== ImageState.ERROR
+        ) {
           // Create billboard if the feature is still displayed on the map.
           reallyCreateBillboard();
         }
       };
 
-      image.addEventListener('load', listener);
+      if (iconState === ImageState.IDLE) {
+        // The native load event can precede OpenLayers computing the anchor.
+        icon.ready().then(listener);
+      } else if (iconState === ImageState.LOADING) {
+        // An Image supplied while already loading may never resolve Icon.ready().
+        decodeFallback(image).then(listener, () =>
+          this.forgetImageCanceller_(source, fuid, canceller),
+        );
+      } else {
+        image.addEventListener('load', listener, {once: true});
+      }
     } else {
       reallyCreateBillboard();
     }

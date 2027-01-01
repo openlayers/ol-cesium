@@ -6,6 +6,7 @@ import Feature from 'ol/Feature.js';
 import Point from 'ol/geom/Point.js';
 import VectorLayer from 'ol/layer/Vector.js';
 import VectorSource from 'ol/source/Vector.js';
+import Icon from 'ol/style/Icon.js';
 import type ImageStyle from 'ol/style/Image.js';
 import type Style from 'ol/style/Style.js';
 
@@ -34,6 +35,12 @@ before(async () => {
   Object.assign(globalThis, {
     Cesium: {
       Color: class {},
+      Cartesian2: class {
+        constructor(
+          public x: number,
+          public y: number,
+        ) {}
+      },
       Cartesian3: class {
         static fromDegrees(x: number, y: number) {
           return {x, y};
@@ -167,4 +174,55 @@ test('creates a billboard from an ImageBitmap', () => {
   );
 
   assert.deepStrictEqual(added, [image]);
+});
+
+function convertIcon(icon: Icon) {
+  const converter = new FeatureConverter({} as Scene);
+  const feature = pointFeature();
+  const source = new VectorSource({features: [feature]});
+  const offsets: unknown[] = [];
+  const billboards = {
+    isDestroyed: () => false,
+    add: ({pixelOffset}: {pixelOffset: unknown}) => {
+      offsets.push(pixelOffset);
+      return {};
+    },
+  } as unknown as BillboardCollection;
+
+  converter.createBillboardFromImage(
+    new VectorLayer({source}),
+    feature,
+    feature.getGeometry()!,
+    'EPSG:4326',
+    {} as Style,
+    icon,
+    billboards,
+    () => undefined,
+  );
+
+  return {source, offsets};
+}
+
+test('uses the icon anchor on the first load', async () => {
+  const icon = new Icon({src: 'bottom.png', anchor: [0.5, 1]});
+  const {source, offsets} = convertIcon(icon);
+  const image = icon.getImage(1) as HTMLImageElement;
+  Object.assign(image, {width: 32, height: 48});
+  image.dispatchEvent(new Event('load'));
+  await icon.ready();
+
+  assert.deepStrictEqual(offsets, [new Cesium.Cartesian2(0, -24)]);
+  assert.strictEqual(source.hasListener('removefeature'), false);
+});
+
+test('still creates a billboard for an image already loading outside OpenLayers', async () => {
+  const image = new Image();
+  const icon = new Icon({img: image});
+  const {source, offsets} = convertIcon(icon);
+
+  image.dispatchEvent(new Event('load'));
+  await Promise.resolve();
+
+  assert.strictEqual(offsets.length, 1);
+  assert.strictEqual(source.hasListener('removefeature'), false);
 });
