@@ -15,6 +15,7 @@ export {default as FeatureConverter} from './olcs/FeatureConverter.js';
 export * from './olcs/core.js';
 export {default as OLImageryProvider} from './olcs/core/OLImageryProvider.js';
 export {default as VectorLayerCounterpart} from './olcs/core/VectorLayerCounterpart.js';
+export {default as MVTImageryProvider} from './olcs/MVTImageryProvider.js';
 
 // Print functions
 export * from './olcs/print.js';
